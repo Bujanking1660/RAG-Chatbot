@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Asisten Dokumen</title>
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #17171a;
+    --surface-2: #202024;
+    --border: #2b2b31;
+    --text: #f4f4f5;
+    --muted: #9ca3af;
+    --pink: #e0558f;
+    --purple: #b026d1;
+    --grad: linear-gradient(120deg, #e0558f 0%, #b026d1 100%);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: #050506; color: var(--text);
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center;
+  }
+
+  /* ---------- Layout ---------- */
+  .app {
+    position: relative; width: 100%; max-width: 760px; height: 100dvh;
+    display: flex; flex-direction: column; background: var(--bg); overflow: hidden;
+  }
+  .glow {
+    position: absolute; inset: 0 0 auto 0; height: 300px; pointer-events: none; opacity: .5;
+    background:
+      radial-gradient(55% 90% at 15% 0%, rgba(236, 72, 153, .65), transparent 70%),
+      radial-gradient(50% 80% at 90% 0%, rgba(168, 85, 247, .6), transparent 70%);
+    filter: blur(24px);
+    -webkit-mask-image: linear-gradient(#000 40%, transparent);
+            mask-image: linear-gradient(#000 40%, transparent);
+    transition: opacity .5s;
+  }
+  .app.empty .glow { opacity: 1; }
+
+  header {
+    position: relative; z-index: 2; display: flex; align-items: center; gap: 12px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 12px;
+  }
+  .avatar {
+    width: 42px; height: 42px; flex: none; border-radius: 50%;
+    background: #0d0d10; border: 1px solid #34343b; display: grid; place-items: center;
+  }
+  .avatar svg { width: 22px; height: 22px; }
+  .avatar.sm { width: 30px; height: 30px; }
+  .avatar.sm svg { width: 16px; height: 16px; }
+  .title { flex: 1; min-width: 0; }
+  .title h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7280; }
+  .dot.on { background: #34d399; box-shadow: 0 0 8px #34d399; }
+  .dot.off { background: #f87171; }
+  .icon-btn {
+    width: 40px; height: 40px; flex: none; border-radius: 50%; border: 1px solid #34343b;
+    background: rgba(255,255,255,.04); color: var(--text); display: grid; place-items: center; cursor: pointer;
+    transition: background .15s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,.1); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  /* ---------- Hero (tampilan awal) ---------- */
+  #chat { position: relative; z-index: 1; flex: 1; overflow-y: auto; padding: 4px 18px 18px; scroll-behavior: smooth; }
+  #hero { padding-top: 28px; }
+  #hero h2 { margin: 0 0 22px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; }
+  #hero h2 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .card {
+    text-align: left; min-height: 120px; padding: 16px; border-radius: 22px; cursor: pointer;
+    border: 1px solid #3a3a42; background: rgba(255,255,255,.02); color: var(--text); font: inherit;
+    font-size: 16px; font-weight: 500; line-height: 1.3;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .card:hover { border-color: var(--pink); background: rgba(224,85,143,.07); transform: translateY(-2px); }
+  .card svg { width: 20px; height: 20px; align-self: flex-end; opacity: .85; }
+
+  /* ---------- Pesan ---------- */
+  #messages { display: flex; flex-direction: column; gap: 16px; padding-top: 10px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; animation: rise .25s ease-out; }
+  .row.user { justify-content: flex-end; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .bubble { max-width: 86%; padding: 12px 16px; line-height: 1.55; font-size: 15px; word-wrap: break-word; overflow-wrap: anywhere; }
+  .bubble.user { background: var(--grad); color: #fff; border-radius: 20px 20px 6px 20px; white-space: pre-wrap; }
+  .bubble.bot { background: var(--surface); border: 1px solid var(--border); border-radius: 20px 20px 20px 6px; }
+  .bubble.err { background: #2a1517; border-color: #5b2227; color: #fecaca; }
+  .wrap { max-width: 86%; min-width: 0; }
+  .wrap .bubble { max-width: 100%; }
+
+  .bubble p { margin: 0 0 8px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul, .bubble ol { margin: 4px 0 8px; padding-left: 20px; }
+  .bubble li { margin: 2px 0; }
+  .bubble code { background: #26262b; padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+
+  .actions { display: flex; gap: 4px; align-items: center; margin: 10px -6px -6px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .act {
+    display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted);
+    padding: 6px 8px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px;
+  }
+  .act:hover { background: rgba(255,255,255,.07); color: var(--text); }
+  .act svg { width: 16px; height: 16px; }
+
+  .sources { margin-top: 8px; display: none; flex-direction: column; gap: 8px; }
+  .sources.open { display: flex; }
+  .src { padding: 10px 12px; border-radius: 12px; background: #121215; border: 1px solid var(--border); font-size: 13px; color: #cfcfd6; }
+  .src b { display: block; color: var(--text); font-weight: 600; margin-bottom: 3px; }
+  .src small { color: var(--muted); }
+
+  .typing { display: flex; gap: 5px; padding: 6px 2px; }
+  .typing i { width: 8px; height: 8px; border-radius: 50%; background: #8b8b95; animation: bounce 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-5px); opacity: 1; } }
+
+  /* ---------- Input ---------- */
+  form {
+    position: relative; z-index: 2; display: flex; align-items: flex-end; gap: 8px;
+    margin: 0 14px calc(14px + env(safe-area-inset-bottom, 0px)); padding: 6px 6px 6px 18px;
+    border: 1px solid #3a3a42; border-radius: 28px; background: rgba(23,23,26,.9);
+    transition: border-color .15s;
+  }
+  form:focus-within { border-color: var(--pink); }
+  textarea {
+    flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
+    font: inherit; font-size: 15px; line-height: 1.5; padding: 9px 0; max-height: 140px;
+  }
+  textarea::placeholder { color: #71717a; }
+  #sendBtn {
+    width: 42px; height: 42px; flex: none; border: 0; border-radius: 50%; background: var(--grad); color: #fff;
+    display: grid; place-items: center; cursor: pointer; transition: opacity .15s, transform .15s;
+  }
+  #sendBtn:hover { transform: scale(1.06); }
+  #sendBtn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+  #sendBtn svg { width: 20px; height: 20px; }
+  .hint { text-align: center; font-size: 11.5px; color: #6b7280; margin: -6px 0 10px; position: relative; z-index: 2; }
+
+  ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #2b2b31; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<!-- gradient untuk ikon bintang -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/><stop offset=".5" stop-color="#ec4899"/><stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="app empty" id="app">
+  <div class="glow"></div>
+
+  <header>
+    <div class="avatar" id="headAvatar"></div>
+    <div class="title">
+      <h1>Asisten Dokumen</h1>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Menghubungkan...</span></div>
+    </div>
+    <button class="icon-btn" id="newBtn" type="button" title="Percakapan baru" aria-label="Percakapan baru"></button>
+  </header>
+
+  <main id="chat">
+    <section id="hero">
+      <h2>Tanya apa saja,<br><span>dari dokumenmu</span></h2>
+      <div class="cards" id="cards"></div>
+    </section>
+    <div id="messages"></div>
+  </main>
+
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Kirim pesan…" aria-label="Pesan"></textarea>
+    <button id="sendBtn" type="submit" aria-label="Kirim"></button>
+  </form>
+  <div class="hint">Enter untuk kirim, Shift+Enter untuk baris baru</div>
+</div>
+
+<script>
+  // ====== Pengaturan ======
+  const API_URL = "http://localhost:8000";   // ganti kalau backend sudah di-deploy
+  const SUGGESTIONS = [                      // ubah sesuai isi dokumenmu
+    "Apa isi utama dokumen ini?",
+    "Jelaskan istilah-istilah penting dalam dokumen",
+    "Buatkan ringkasan dalam beberapa poin"
+  ];
+
+  // ====== Ikon (SVG statis) ======
+  const ICON = {
+    star: '<svg viewBox="0 0 24 24"><path fill="url(#sg)" d="M12 2c.6 5.5 4.5 9.4 10 10-5.5.6-9.4 4.5-10 10-.6-5.5-4.5-9.4-10-10C7.5 11.4 11.4 7.5 12 2z"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+    retry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>'
+  };
+
+  // ====== Elemen & state ======
+  const $ = (id) => document.getElementById(id);
+  const app = $("app"), chat = $("chat"), messages = $("messages"), hero = $("hero");
+  const form = $("form"), input = $("input"), sendBtn = $("sendBtn"), newBtn = $("newBtn");
+  let sessionId = null, busy = false;
+
+  $("headAvatar").innerHTML = ICON.star;
+  sendBtn.innerHTML = ICON.send;
+  newBtn.innerHTML = ICON.plus;
+
+  SUGGESTIONS.forEach((q) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "card";
+    const t = document.createElement("span"); t.textContent = q;
+    b.appendChild(t); b.insertAdjacentHTML("beforeend", ICON.arrow);
+    b.addEventListener("click", () => send(q));
+    $("cards").appendChild(b);
+  });
+
+  // ====== Render markdown sederhana (aman, tanpa innerHTML dari teks AI) ======
+  function inline(parent, text) {
+    text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).forEach((part) => {
+      if (!part) return;
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        const s = document.createElement("strong"); s.textContent = part.slice(2, -2); parent.appendChild(s);
+      } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+        const c = document.createElement("code"); c.textContent = part.slice(1, -1); parent.appendChild(c);
+      } else parent.appendChild(document.createTextNode(part));
+    });
+  }
+  function renderMarkdown(el, text) {
+    el.textContent = "";
+    let list = null, listType = null;
+    text.split("\n").forEach((raw) => {
+      const line = raw.trim();
+      if (!line) { list = null; return; }
+      const ul = line.match(/^[-*•]\s+(.*)/), ol = line.match(/^\d+[.)]\s+(.*)/);
+      if (ul || ol) {
+        const type = ul ? "ul" : "ol";
+        if (!list || listType !== type) { list = document.createElement(type); listType = type; el.appendChild(list); }
+        const li = document.createElement("li"); inline(li, (ul || ol)[1]); list.appendChild(li);
+      } else {
+        list = null;
+        const p = document.createElement("p"); inline(p, line); el.appendChild(p);
+      }
+    });
+  }
+
+  // ====== Pesan ======
+  function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+
+  function addUser(text) {
+    const row = document.createElement("div"); row.className = "row user";
+    const b = document.createElement("div"); b.className = "bubble user"; b.textContent = text;
+    row.appendChild(b); messages.appendChild(row); scrollDown();
+  }
+
+  function addBot() {
+    const row = document.createElement("div"); row.className = "row bot";
+    const av = document.createElement("div"); av.className = "avatar sm"; av.innerHTML = ICON.star;
+    const wrap = document.createElement("div"); wrap.className = "wrap";
+    const bubble = document.createElement("div"); bubble.className = "bubble bot";
+    wrap.appendChild(bubble); row.append(av, wrap); messages.appendChild(row);
+
+    const api = {
+      row,
+      typing() { bubble.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>'; scrollDown(); },
+      answer(text, sources) {
+        renderMarkdown(bubble, text);
+        const bar = document.createElement("div"); bar.className = "actions";
+        bar.appendChild(makeCopyBtn(text));
+        if (sources && sources.length) {
+          const box = document.createElement("div"); box.className = "sources";
+          sources.forEach((s) => {
+            const d = document.createElement("div"); d.className = "src";
+            const h = document.createElement("b"); h.textContent = s.file + (s.page && s.page !== "-" ? " · hal. " + s.page : "");
+            const p = document.createElement("div"); p.textContent = s.snippet + "…";
+            const m = document.createElement("small"); m.textContent = "Kemiripan " + s.score;
+            d.append(h, p, m); box.appendChild(d);
+          });
+          const btn = document.createElement("button"); btn.type = "button"; btn.className = "act";
+          btn.innerHTML = ICON.doc + "<span>Sumber (" + sources.length + ")</span>";
+          btn.addEventListener("click", () => { box.classList.toggle("open"); scrollDown(); });
+          bar.appendChild(btn); bubble.append(bar, box);
+        } else bubble.appendChild(bar);
+        scrollDown();
+      },
+      error(msg, onRetry) {
+        bubble.classList.add("err"); bubble.textContent = msg;
+        const bar = document.createElement("div"); bar.className = "actions";
+        const r = document.createElement("button"); r.type = "button"; r.className = "act";
+        r.innerHTML = ICON.retry + "<span>Coba lagi</span>"; r.addEventListener("click", onRetry);
+        bar.appendChild(r); bubble.appendChild(bar); scrollDown();
+      }
+    };
+    return api;
+  }
+
+  function makeCopyBtn(text) {
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "act"; btn.title = "Salin jawaban";
+    btn.innerHTML = ICON.copy + "<span>Salin</span>";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) {
+        const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.innerHTML = ICON.check + "<span>Tersalin</span>";
+      setTimeout(() => (btn.innerHTML = ICON.copy + "<span>Salin</span>"), 1500);
+    });
+    return btn;
+  }
+
+  // ====== Kirim pertanyaan ======
+  async function send(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    busy = true; sendBtn.disabled = true;
+    app.classList.remove("empty"); hero.style.display = "none";
+    addUser(text);
+    input.value = ""; input.style.height = "auto";
+    const bot = addBot(); bot.typing();
+
+    try {
+      const res = await fetch(API_URL + "/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, session_id: sessionId })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Server error " + res.status);
+      }
+      const data = await res.json();
+      sessionId = data.session_id;
+      bot.answer(data.answer, data.sources);
+    } catch (err) {
+      const offline = err instanceof TypeError;
+      bot.error(
+        offline ? "Tidak bisa terhubung ke server. Pastikan backend berjalan di " + API_URL : "Gagal: " + err.message,
+        () => { bot.row.previousElementSibling.remove(); bot.row.remove(); send(text); }
+      );
+    } finally {
+      busy = false; sendBtn.disabled = false; input.focus();
+    }
+  }
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(input.value); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value); }
+  });
+  input.addEventListener("input", () => {
+    input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  });
+
+  // ====== Percakapan baru ======
+  newBtn.addEventListener("click", () => {
+    if (sessionId) {
+      fetch(API_URL + "/reset", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId })
+      }).catch(() => {});
+    }
+    sessionId = null; messages.innerHTML = "";
+    hero.style.display = ""; app.classList.add("empty"); input.focus();
+  });
+
+  // ====== Cek koneksi backend ======
+  async function cekServer() {
+    try {
+      const r = await fetch(API_URL + "/health");
+      if (!r.ok) throw new Error();
+      $("statusDot").className = "dot on"; $("statusText").textContent = "Online";
+    } catch (e) {
+      $("statusDot").className = "dot off"; $("statusText").textContent = "Server tidak terhubung";
+    }
+  }
+  cekServer(); setInterval(cekServer, 30000);
+</script>
+</body>
+</html>
